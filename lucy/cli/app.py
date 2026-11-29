@@ -12,6 +12,7 @@ from openai import (
 from strands.agent import AgentResult
 
 from lucy.agent.agent import run_agent, generate_title, clean_title
+from lucy.tracing import setup_tracing, TracingSetupError
 from lucy.logger import get_logger
 from lucy.ui.core import ui
 from lucy.cli.utils import compute_usage_metrics
@@ -109,6 +110,27 @@ def handle_request(session_manager: SessionManager):
 
 
 
+def _start_tracing():
+    """Enable tracing if configured. Must run before the first agent exists.
+
+    Called after the banner so that errors and the traced-session notice stay
+    on screen. A failure is shown but never stops Lucy.
+    """
+    try:
+        config = setup_tracing()
+    except TracingSetupError as e:
+        ui.responses.render_error(str(e))
+        logger.warning("Tracing not enabled: %s", e)
+        return
+    except Exception:
+        ui.responses.render_error("Tracing setup failed. Continuing without tracing.")
+        logger.exception("Tracing setup failed")
+        return
+
+    if config is not None:
+        ui.tracing.render_active_notice(config)
+
+
 def run_app():
     logger.info("Initialized Strands Coder Agent")
     session_manager = SessionManager()
@@ -116,6 +138,7 @@ def run_app():
         logger.info("New session initialised")
         ui.initialise()
         ui.banner.render()
+        _start_tracing()
 
         while True:
             handle_request(session_manager)

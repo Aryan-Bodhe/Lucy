@@ -15,6 +15,7 @@ from lucy.ui.responses import ResponseUI
 from lucy.ui.tools import ToolUI
 from lucy.ui.doctor import DoctorUI
 from lucy.ui.session import SessionUI
+from lucy.ui.tracing import TracingUI
 
 from lucy.session.models import UsageMetrics
 from lucy.logger import get_logger
@@ -42,6 +43,7 @@ class _UI:
 
         self.doctor = DoctorUI(self.console)
         self.session = SessionUI(self.console)
+        self.tracing = TracingUI(self.console)
         
     
     def initialise(self):

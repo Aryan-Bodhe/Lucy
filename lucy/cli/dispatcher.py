@@ -8,6 +8,7 @@ SUBCOMMANDS = {
     "logout":   "Remove your stored API key",
     "doctor":   "Diagnose your installation",
     "sessions": "View and resume past sessions",
+    "tracing":  "Turn LangSmith tracing on or off, or show its status",
     "usage" :   "Get usage statistics (coming soon)"
 }
 
@@ -24,6 +25,14 @@ def dispatch_command(args: Namespace):
 
         case "sessions":
             ui.session.render_sessions_flow()
+
+        case "tracing":
+            ui.tracing.render_tracing_flow(
+                action=getattr(args, "action", None) or "status",
+                project=getattr(args, "project", None),
+                endpoint=getattr(args, "endpoint", None),
+                forget_key=getattr(args, "forget_key", False),
+            )
 
         case _:
             run_app()

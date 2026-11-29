@@ -9,7 +9,16 @@ from typing import Callable, Literal
 from openai import APIConnectionError
 
 from lucy.cli.auth import get_api_key, validate_api_key
-from lucy.config import LOGGING_DIR, VERSION, SUPPORTED_PROVIDERS
+from lucy.config import APP_NAME, LOGGING_DIR, VERSION, SUPPORTED_PROVIDERS
+from lucy.logger import get_logger
+from lucy.tracing import (
+    TracingSetupError,
+    load_tracing_dependencies,
+    resolve_tracing_config,
+    validate_tracing_config,
+)
+
+logger = get_logger(__name__)
 
 
 Status = Literal["passed", "failed", "warning", "skipped"]
@@ -249,6 +258,63 @@ def check_python() -> CheckResult:
     )
 
 
+def check_tracing() -> CheckResult:
+    """Optional LangSmith tracing. Never "failed": Lucy works without it."""
+    try:
+        config = resolve_tracing_config()
+        if config is None:
+            return CheckResult(
+                "Tracing",
+                "skipped",
+                "Off",
+            )
+        load_tracing_dependencies()
+
+    except TracingSetupError as e:
+        return CheckResult(
+            "Tracing",
+            "warning",
+            e.problem,
+            e.fix,
+        )
+
+    target = f"project {config.project} ({config.host})"
+
+    try:
+        accepted = validate_tracing_config(config)
+
+    except ConnectionError:
+        return CheckResult(
+            "Tracing",
+            "warning",
+            f"Validation skipped: {target}",
+            "Unable to reach LangSmith. Check your internet connection and the endpoint ('lucy tracing status').",
+        )
+
+    except Exception:
+        logger.exception("Tracing validation failed")
+        return CheckResult(
+            "Tracing",
+            "warning",
+            f"Validation failed: {target}",
+            f"LangSmith returned an unexpected error. See the {APP_NAME} log for details.",
+        )
+
+    if not accepted:
+        return CheckResult(
+            "Tracing",
+            "warning",
+            f"Key rejected: {target}",
+            "Run 'lucy tracing on' to enter a new key. For another region, add --endpoint.",
+        )
+
+    return CheckResult(
+        "Tracing",
+        "passed",
+        f"On → {target}",
+    )
+
+
 CHECKS: list[Check] = [
     # Core installation
     check_version,
@@ -265,6 +331,7 @@ CHECKS: list[Check] = [
 
     # Optional environment
     check_environment_vars,
+    check_tracing,
 ]
 
 

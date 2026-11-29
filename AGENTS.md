@@ -38,6 +38,8 @@ These paths are for POSIX shells; Windows uses `.venv\Scripts\python.exe` and
 
 - Runtime dependencies are declared in `pyproject.toml`; `requirements.txt` is
   a frozen environment snapshot, not a separate development dependency list.
+  Editable installs pick up code changes but not new dependencies: reinstall
+  (`pip install -e`, or `pipx install --force --editable` for a pipx `lucy`).
 - `makefile` uses `env/bin/`, not `.venv/bin/`. `make dev` installs packaging tools
   and the editable package, but does not install pytest, Black, or Ruff.
 - `make test`, `make fmt`, and `make lint` require their tools to be installed in
@@ -66,6 +68,8 @@ These paths are for POSIX shells; Windows uses `.venv\Scripts\python.exe` and
 | Session persistence and IDs | `lucy/session/` | `tests/session/` |
 | Terminal presentation/input | `lucy/ui/` | `tests/ui/` |
 | Settings and logging | `lucy/config.py`, `lucy/logger.py` | Check callers and affected subsystem tests |
+| User settings file | `lucy/user_config.py` | `tests/test_user_config.py` |
+| Opt-in LangSmith tracing | `lucy/tracing.py`, `lucy/ui/tracing.py`, `_start_tracing` in `lucy/cli/app.py`, `check_tracing` in `lucy/cli/doctor.py` | `tests/test_tracing.py`, `tests/ui/test_tracing_ui.py`, `tests/cli/test_app.py`, `tests/cli/test_doctor.py` |
 
 Paths abbreviated within a cell are relative to the first named directory.
 
@@ -88,6 +92,18 @@ Paths abbreviated within a cell are relative to the first named directory.
   add meaningful compatibility/round-trip checks for the requested behavior.
 - Active logging context IDs come from `lucy/session/vars.py`; `cli/context.py`
   defines separate variables and is not the active session manager.
+- Tracing is opt-in via `lucy tracing on|off`. Non-secret settings live in the
+  user config file (`lucy/user_config.py`, validated, written atomically); the
+  LangSmith key lives in keyring under `(APP_NAME, TRACING_PROVIDER)` and is
+  stored only after LangSmith accepts it. `LUCY_TRACING` may only force on/off
+  per process. Never read `LANGSMITH_*` variables or a `.env` file: Lucy runs in
+  users' projects, and foreign credentials must not redirect traces. Deps are
+  the optional `tracing` extra (also in `dev`), imported only when enabled.
+  Traces include prompts, file contents, and shell output. A LangSmith thread
+  turn is whatever runs inside `request_scope` (see `docs/ARCHITECTURE.md`).
+- The root `tests/conftest.py` points the config file at `tmp_path`, clears
+  `LUCY_TRACING`, and replaces keyring with an in-memory fake for every test.
+  Keep it that way so no test reads real settings or credentials.
 - Version is duplicated in `pyproject.toml` and `lucy/config.py`; synchronize both
   when a version change is requested. Model and cost settings live in config.
 
