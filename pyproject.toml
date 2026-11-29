@@ -20,11 +20,16 @@ dependencies = [
     "prompt-toolkit~=3.0",
     "platformdirs~=4.10",
     "pydantic~=2.13",
+    "tomli-w~=1.2",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest~=9.0",
+    "langsmith[strands-agents]~=0.16.2",
+]
+tracing = [
+    "langsmith[strands-agents]~=0.16.2",
 ]
 
 [project.scripts]

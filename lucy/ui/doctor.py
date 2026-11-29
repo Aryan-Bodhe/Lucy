@@ -1,4 +1,5 @@
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 
 from lucy.ui.theme import SUCCESS, ERROR, WARNING, PRIMARY, DEFAULT
@@ -31,7 +32,7 @@ class DoctorUI:
 
         for event in run_doctor():
             self.console.print(
-                f"{STATUS[event.status]} [bold]{event.name:<18}[/bold] [dim]{event.details}[/dim]"
+                f"{STATUS[event.status]} [bold]{event.name:<18}[/bold] [dim]{escape(event.details)}[/dim]"
             )
 
             match event.status:
@@ -43,7 +44,7 @@ class DoctorUI:
 
                     if event.fix:
                         self.console.print(
-                            f"   [bold {ERROR}]Fix:[/] {event.fix}"
+                            f"   [bold {ERROR}]Fix:[/] {escape(event.fix)}"
                         )
 
                     self.console.print()
@@ -53,7 +54,7 @@ class DoctorUI:
 
                     if event.fix:
                         self.console.print(
-                            f"   [{WARNING}]Tip:[/] {event.fix}"
+                            f"   [{WARNING}]Tip:[/] {escape(event.fix)}"
                         )
 
                     self.console.print()

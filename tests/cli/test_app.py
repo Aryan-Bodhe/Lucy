@@ -202,3 +202,65 @@ def test_run_app_loops_until_interrupted_and_closes_session(monkeypatch, fake_ui
     assert fake_ui.banner_render_called is True
     assert session.session_entered is True
     assert session.session_exited is True
+
+
+# ---------- tracing startup ----------
+
+def _run_app_once(monkeypatch, fake_ui, setup):
+    """Run the app until the first request, recording the order of events."""
+    events = []
+    session = FakeSessionManager()
+    monkeypatch.setattr(app, "SessionManager", lambda: session)
+    fake_ui.banner.render = lambda: events.append("banner")
+
+    def fake_setup():
+        events.append("tracing")
+        return setup()
+
+    def stop(_session):
+        events.append("request")
+        raise KeyboardInterrupt()
+
+    monkeypatch.setattr(app, "setup_tracing", fake_setup)
+    monkeypatch.setattr(app, "handle_request", stop)
+    with pytest.raises(KeyboardInterrupt):
+        app.run_app()
+    return events
+
+
+def test_run_app_starts_tracing_after_banner_before_first_request(monkeypatch, fake_ui):
+    # After the banner, so messages survive ui.initialise() clearing the screen;
+    # before the first request, so the agent is created with tracing in place.
+    events = _run_app_once(monkeypatch, fake_ui, lambda: None)
+
+    assert events == ["banner", "tracing", "request"]
+    assert fake_ui.tracing_notices == []
+    assert fake_ui.errors_rendered == []
+
+
+def test_run_app_announces_active_tracing(monkeypatch, fake_ui):
+    config = object()
+
+    _run_app_once(monkeypatch, fake_ui, lambda: config)
+
+    assert fake_ui.tracing_notices == [config]
+
+
+def test_run_app_reports_tracing_setup_error_and_continues(monkeypatch, fake_ui):
+    def fail():
+        raise app.TracingSetupError("No key", "Set one.")
+
+    events = _run_app_once(monkeypatch, fake_ui, fail)
+
+    assert fake_ui.errors_rendered == ["No key. Set one. Tracing is off."]
+    assert events[-1] == "request"
+
+
+def test_run_app_survives_unexpected_tracing_failure(monkeypatch, fake_ui):
+    def boom():
+        raise RuntimeError("exporter exploded")
+
+    events = _run_app_once(monkeypatch, fake_ui, boom)
+
+    assert fake_ui.errors_rendered == ["Tracing setup failed. Continuing without tracing."]
+    assert events[-1] == "request"

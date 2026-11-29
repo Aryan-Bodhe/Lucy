@@ -18,6 +18,8 @@ class FakeUI:
             render_error=self.errors_rendered.append,
         )
         self.banner = SimpleNamespace(render=self._render_banner)
+        self.tracing_notices = []
+        self.tracing = SimpleNamespace(render_active_notice=self.tracing_notices.append)
 
     def _render_banner(self):
         self.banner_render_called = True

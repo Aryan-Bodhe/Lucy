@@ -61,3 +61,26 @@ def test_render_doctor_flow_ready_message_changes_with_results(monkeypatch):
         for args, _ in console.print_calls
         if args
     )
+
+
+def test_render_doctor_flow_shows_bracketed_text_verbatim(monkeypatch):
+    # Check details and fixes are plain text; Rich markup must not eat "[tracing]".
+    from rich.console import Console
+
+    console = Console(record=True, width=120, force_terminal=False)
+    monkeypatch.setattr(
+        cli_doctor,
+        "run_doctor",
+        lambda: [
+            DummyEvent("Tracing", "warning", "Missing [deps]", "pip install 'lucy-code[tracing]'"),
+            DummyEvent("Logs", "failed", "/tmp/[x]", "Fix [bold]this[/bold]"),
+        ],
+    )
+
+    ui_doctor.DoctorUI(console).render_doctor_flow()
+
+    text = console.export_text()
+    assert "Missing [deps]" in text
+    assert "pip install 'lucy-code[tracing]'" in text
+    assert "/tmp/[x]" in text
+    assert "Fix [bold]this[/bold]" in text

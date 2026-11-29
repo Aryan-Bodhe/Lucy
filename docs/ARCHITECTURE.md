@@ -7,11 +7,15 @@ changing behavior; limitations below describe the current checkout, not a roadma
 
 1. The installed `lucy` command calls `lucy.main:main`. It sets tool environment
    defaults, parses arguments with argparse, and calls `dispatch_command`.
-2. The dispatcher sends `login`, `logout`, `doctor`, and `sessions` to UI flows.
+2. The dispatcher sends `login`, `logout`, `doctor`, `sessions`, and `tracing`
+   (with its `on`/`off`/`status` action) to UI flows.
    With no matching command it starts `run_app`. `usage` is advertised as coming
    soon but currently also falls through to the app.
 3. `run_app` creates a `SessionManager`, enters `session_scope`, initializes the
-   UI, shows the banner, and repeatedly calls `handle_request`.
+   UI, shows the banner, starts tracing if enabled (`_start_tracing`: after the
+   banner so its notice or error survives the screen clear, before the first
+   agent exists; failures are shown and Lucy continues), and repeatedly calls
+   `handle_request`.
 4. `handle_request` reads the prompt and saves a user transcript event. If the
    session has no title and the prompt is not blank, it calls `generate_title`
    (a fresh, tool-less agent separate from the cached one; returns None on any
@@ -33,6 +37,9 @@ changing behavior; limitations below describe the current checkout, not a roadma
 | --- | --- |
 | `lucy/config.py` | App/model constants, cost settings, package-relative skill path, platformdirs state paths |
 | `lucy/logger.py` | Rotating file logs with session/request IDs from context variables |
+| `lucy/user_config.py` | User settings in `CONFIG_FILE` (TOML under `platformdirs.user_config_dir`): pydantic schema that rejects unknown keys, created on first write, written atomically |
+| `lucy/tracing.py` | Opt-in tracing: routes Strands' OpenTelemetry spans (agent cycles, model and tool calls, title agent) to LangSmith's OTLP endpoint. `SessionMetadataProcessor` tags spans so each Lucy session is one LangSmith thread (see below). `resolve_tracing_config` combines config file, keyring key, and `LUCY_TRACING` override; it is the single reader for startup and `lucy doctor`'s `check_tracing`, which never reports `failed` because Lucy works without tracing |
+| `lucy/ui/tracing.py` | `lucy tracing on|off|status`: prompts for a LangSmith key, verifies it, stores it in keyring, then updates the config; also the traced-session notice |
 | `lucy/cli/` | Routing, interactive orchestration, usage calculations, credential helpers, diagnostic checks |
 | `lucy/agent/` | Model/agent construction, tools, lifecycle hooks, interventions, tool parameter summaries |
 | `lucy/agent/prompts/system_prompt.py` | Python string used as the agent system prompt |
@@ -65,6 +72,15 @@ and delegates reads/writes. Transcripts store user/agent text, not a serialized
 Strands conversation or tool history. `SessionUI` lists summaries; it does not
 currently implement resuming a model conversation.
 
+`CONFIG_FILE` (`platformdirs.user_config_dir`, e.g. `~/.config/Lucy/config.toml`)
+holds non-secret user settings; today only `[tracing]` (`enabled`, `project`,
+`endpoint`). It is not created at import, only when a command saves settings.
+An invalid file is reported, never overwritten.
+
+The LangSmith key is the keyring entry `(APP_NAME, TRACING_PROVIDER)`. Unlike
+OpenAI login, `lucy tracing on` stores a key only after LangSmith accepts it
+(`GET {endpoint}/sessions?limit=1`); a stored key is re-checked on each `on`.
+
 The agent reads the keyring entry for `(APP_NAME, MODEL_PROVIDER)`. The login UI
 checks the key prefix and writes the key directly; it does not call
 `cli.auth.validate_api_key`. Diagnostics may validate a stored key by issuing a
@@ -81,8 +97,24 @@ when fixed.
   scans a capped set before sorting, which need not contain the newest sessions.
 - `UsageMetrics.cached_output_tokens` actually holds cache *write* (input)
   tokens. Renaming it changes the saved metadata schema.
+- `lucy/session/vars.py` annotates the context variables as `ContextVar[str]`,
+  but `SessionManager` stores `UUID` objects in them.
 - Ctrl+D at the prompt raises `EOFError`, which reaches `main`'s generic handler
   instead of the clean shutdown path used for Ctrl+C.
+
+## Tracing threads
+
+With tracing on, every span started inside `request_scope` gets LangSmith
+metadata `thread_id` (the session ID) and `lucy_request_id`; every span in a
+session gets `lucy_session_id`. LangSmith's threads view therefore shows one
+session as one conversation, one trace per turn, and `lucy_request_id` matches
+the `req_id` in the logs. Title generation runs before `request_scope`, so its
+trace is searchable by `lucy_session_id` but is not a turn; moving it inside the
+scope would add it to the thread. The metadata names `session_id` and
+`conversation_id` also group threads in LangSmith, so they are not used for
+anything else. The context variables hold `UUID` objects despite their `str`
+annotations; the processor converts them because OTel silently drops
+non-primitive attribute values.
 
 ## Usage accounting
 
@@ -95,6 +127,6 @@ tokens inside `inputTokens`, so cost bills them once at the cache rate.
 
 ## Inspection baseline
 
-On 2026-11-23 the ignored `env/` used Python 3.14.4 with the editable package and
-pytest installed. With `XDG_STATE_HOME` set to a temporary directory, the full
-suite (`env/bin/python -m pytest -q`) passed: 111 tests.
+On 2026-11-28 the ignored `env/` used Python 3.14.4 with the editable package and
+its `dev` extra installed. With `XDG_STATE_HOME` set to a temporary directory, the
+full suite (`env/bin/python -m pytest -q`) passed: 229 tests.
