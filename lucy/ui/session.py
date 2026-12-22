@@ -5,7 +5,6 @@ from rich.prompt import Prompt
 
 from lucy.session.manager import SessionManager
 
-from lucy.config import MODEL
 from lucy.ui.theme import SUCCESS, ERROR, PRIMARY, DEFAULT
 from lucy.ui.constants import TICK, CROSS, SDOT, HDOT
 
@@ -27,14 +26,7 @@ class SessionUI:
         self.console.print()
 
         sessions_list = self.session_mgr.list_sessions()
-        # A session with no model usage never got a request (Lucy was opened and
-        # closed): leave it out before numbering, so the rows read 1, 2, 3.
-        sessions = [
-            session
-            for session in sessions_list.sessions
-            if session.metadata.usage.get(MODEL)
-        ]
-        left_out = len(sessions_list.sessions) - len(sessions)
+        sessions = sessions_list.sessions
 
         if not sessions:
             self.console.print(
@@ -47,7 +39,8 @@ class SessionUI:
 
         for idx, session in enumerate(sessions, start=1):
             s_time = session.metadata.started_at.astimezone().strftime(f"%H:%M {HDOT} %d %b %Y")
-            usage_cost = session.metadata.usage[MODEL].cost_usd
+            # Every model the session used, so a change of model keeps its cost.
+            usage_cost = sum(usage.cost_usd for usage in session.metadata.usage.values())
 
             self.console.print(
                 f"[bold]{idx:>2}.[/] "
@@ -57,13 +50,11 @@ class SessionUI:
 
         self.console.rule()
         self.console.print()
-        shown, total = len(sessions), sessions_list.total_count
-        if total <= sessions_list.requested_count:
-            summary = f"Found {shown} saved session(s)"
-        elif left_out:
-            summary = f"Showing {shown} of the latest {sessions_list.requested_count} ({total} saved)"
+        if sessions_list.total_count <= sessions_list.requested_count:
+            self.console.print(
+                f"Found {sessions_list.total_count} saved session(s).\n"
+            )
         else:
-            summary = f"Showing the latest {shown} of {total} saved sessions"
-        if left_out:
-            summary += f"; {left_out} with no requests left out"
-        self.console.print(f"{summary}.\n")
+            self.console.print(
+                f"Found {sessions_list.total_count} saved session(s). Showing only the {sessions_list.requested_count} latest.\n"
+            )

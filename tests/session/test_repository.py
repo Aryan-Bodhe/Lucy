@@ -3,14 +3,15 @@ from uuid import uuid4
 
 import pytest
 
-from lucy.session.models import SessionMetadata
+from lucy.session.models import SessionMetadata, UsageMetrics
 from lucy.session.repository import SessionRepository
 
 
-def _make_session_dir(base, session_id, started_at):
+def _make_session_dir(base, session_id, started_at, answered=True):
     path = base / str(session_id)
     path.mkdir(parents=True, exist_ok=True)
-    metadata = SessionMetadata(started_at=started_at)
+    usage = {"gpt-5.4-mini": UsageMetrics(total_tokens=10, cost_usd=0.001)} if answered else {}
+    metadata = SessionMetadata(started_at=started_at, usage=usage)
     (path / "metadata.json").write_text(metadata.model_dump_json(indent=2), encoding="utf-8")
     (path / "transcript.jsonl").write_text("", encoding="utf-8")
     return path
@@ -75,3 +76,19 @@ def test_list_sessions_respects_hard_limit(sessions_dir):
 
     assert len(result.sessions) == 1
     assert result.total_count == 1
+
+
+def test_list_sessions_leaves_out_unanswered_sessions_before_taking_the_latest(sessions_dir):
+    repo = SessionRepository()
+
+    answered_old = uuid4()
+    answered_new = uuid4()
+    unanswered = uuid4()
+    _make_session_dir(sessions_dir, answered_old, datetime(2026, 7, 29, 8, 0, tzinfo=UTC))
+    _make_session_dir(sessions_dir, answered_new, datetime(2026, 7, 29, 10, 0, tzinfo=UTC))
+    _make_session_dir(sessions_dir, unanswered, datetime(2026, 7, 29, 12, 0, tzinfo=UTC), answered=False)
+
+    result = repo.list_sessions(limit=2)
+
+    assert [s.session_id for s in result.sessions] == [answered_new, answered_old]
+    assert result.total_count == 2

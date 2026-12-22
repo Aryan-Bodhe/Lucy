@@ -3,19 +3,17 @@ from uuid import uuid4
 
 from rich.console import Console
 
-from lucy.config import MODEL
 from lucy.session.models import SessionMetadata, SessionsList, SessionSummary, UsageMetrics
 from lucy.ui.session import SessionUI
 
 
-def _summary(title: str, hour: int, used: bool) -> SessionSummary:
-    usage = {MODEL: UsageMetrics(total_tokens=100, cost_usd=0.01)} if used else {}
+def _summary(title: str, hour: int, costs: dict[str, float]) -> SessionSummary:
     return SessionSummary(
         session_id=uuid4(),
         metadata=SessionMetadata(
             session_title=title,
             started_at=datetime(2026, 12, 1, hour, tzinfo=UTC),
-            usage=usage,
+            usage={model: UsageMetrics(total_tokens=100, cost_usd=cost) for model, cost in costs.items()},
         ),
     )
 
@@ -38,37 +36,32 @@ def _render(sessions: list[SessionSummary], total: int, requested: int = 10) -> 
     return [line.strip() for line in console.export_text().splitlines()]
 
 
-def test_a_session_with_no_usage_takes_no_number():
+def test_rows_are_numbered_one_by_one_and_the_footer_counts_them():
     lines = _render(
-        [_summary("Newer", 12, True), _summary("Opened and closed", 11, False), _summary("Older", 10, True)],
-        total=3,
+        [_summary("Newer", 12, {"gpt-5.4-mini": 0.01}), _summary("Older", 10, {"gpt-5.4-mini": 0.02})],
+        total=2,
     )
 
     rows = [line for line in lines if line[:3].strip().rstrip(".").isdigit()]
     assert [row.split(" ")[0] for row in rows] == ["1.", "2."]
     assert "Newer" in rows[0] and "Older" in rows[1]
-    assert not any("Opened and closed" in line for line in lines)
-    assert "Found 2 saved session(s); 1 with no requests left out." in lines
+    assert "Found 2 saved session(s)." in lines
 
 
-def test_the_footer_counts_the_rows_shown_when_only_the_latest_are_listed():
-    lines = _render(
-        [_summary("A", 12, True), _summary("B", 11, False)],
-        total=25,
-        requested=2,
-    )
+def test_a_session_shows_its_cost_across_every_model_it_used():
+    lines = _render([_summary("Switched", 12, {"gpt-5.4-mini": 0.01, "gpt-older": 0.02})], total=1)
 
-    assert "Showing 1 of the latest 2 (25 saved); 1 with no requests left out." in lines
+    assert any("Switched" in line and "$ 0.0300" in line for line in lines)
 
 
-def test_with_none_left_out_the_footer_reads_as_before():
-    lines = _render([_summary("A", 12, True), _summary("B", 11, True)], total=25, requested=2)
+def test_the_footer_says_when_only_the_latest_are_shown():
+    lines = _render([_summary("A", 12, {"gpt-5.4-mini": 0.01})], total=25, requested=1)
 
-    assert "Showing the latest 2 of 25 saved sessions." in lines
+    assert "Found 25 saved session(s). Showing only the 1 latest." in lines
 
 
-def test_only_sessions_with_no_usage_reads_as_none_found():
-    lines = _render([_summary("Opened and closed", 11, False)], total=1)
+def test_no_sessions_reads_as_none_found():
+    lines = _render([], total=0)
 
     assert any("No saved sessions found." in line for line in lines)
     assert "Available Sessions" not in lines

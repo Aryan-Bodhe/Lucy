@@ -66,6 +66,11 @@ Each `sessions/<uuid>/` contains:
 - `transcript.jsonl`: one serialized `TranscriptEvent` per line with timestamp,
   role (`user` or `agent`), and message. Initialization adds an agent event.
 
+A session that was never answered (its `usage` is empty: Lucy was opened and
+closed, or every request failed) is deleted when it closes instead of being
+kept, and listing leaves out any such session left behind (by a crash, or saved
+before this), so `total_count` counts answered sessions only.
+
 `SessionStore` handles file I/O. `SessionRepository` creates stores and lists
 summaries. `SessionManager` owns the active store, scopes IDs with ContextVars,
 and delegates reads/writes. Transcripts store user/agent text, not a serialized

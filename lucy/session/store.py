@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 import json
+import shutil
 from uuid import UUID
 
 from lucy.config import SESSIONS_DIR
@@ -70,5 +71,11 @@ class SessionStore:
 
     def close(self):
         metadata = self.read_metadata()
+        # Nothing was answered (Lucy opened and closed, or every request
+        # failed): there's nothing worth keeping, so the session goes.
+        if not metadata.usage:
+            shutil.rmtree(self.path, ignore_errors=True)
+            logger.info("[store.py] Unanswered session removed")
+            return
         metadata.ended_at = datetime.now(UTC)
         self.update_metadata(metadata)
