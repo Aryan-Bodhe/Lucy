@@ -27,7 +27,14 @@ class SessionUI:
         self.console.print()
 
         sessions_list = self.session_mgr.list_sessions()
-        sessions = sessions_list.sessions
+        # A session with no model usage never got a request (Lucy was opened and
+        # closed): leave it out before numbering, so the rows read 1, 2, 3.
+        sessions = [
+            session
+            for session in sessions_list.sessions
+            if session.metadata.usage.get(MODEL)
+        ]
+        left_out = len(sessions_list.sessions) - len(sessions)
 
         if not sessions:
             self.console.print(
@@ -40,12 +47,7 @@ class SessionUI:
 
         for idx, session in enumerate(sessions, start=1):
             s_time = session.metadata.started_at.astimezone().strftime(f"%H:%M {HDOT} %d %b %Y")
-            model_usage = session.metadata.usage.get(MODEL)
-
-            if not model_usage:
-                continue
-
-            usage_cost = model_usage.cost_usd
+            usage_cost = session.metadata.usage[MODEL].cost_usd
 
             self.console.print(
                 f"[bold]{idx:>2}.[/] "
@@ -55,11 +57,13 @@ class SessionUI:
 
         self.console.rule()
         self.console.print()
-        if sessions_list.total_count <= sessions_list.requested_count:
-            self.console.print(
-                f"Found {sessions_list.total_count} saved session(s).\n"
-            )
+        shown, total = len(sessions), sessions_list.total_count
+        if total <= sessions_list.requested_count:
+            summary = f"Found {shown} saved session(s)"
+        elif left_out:
+            summary = f"Showing {shown} of the latest {sessions_list.requested_count} ({total} saved)"
         else:
-            self.console.print(
-                f"Found {sessions_list.total_count} saved session(s). Showing only {sessions_list.requested_count} latest ones.\n"
-            )
+            summary = f"Showing the latest {shown} of {total} saved sessions"
+        if left_out:
+            summary += f"; {left_out} with no requests left out"
+        self.console.print(f"{summary}.\n")
