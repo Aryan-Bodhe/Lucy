@@ -113,3 +113,28 @@ def test_metadata_saved_before_titles_existed_still_loads(sessions_dir, session_
 
     assert store.read_metadata().session_title is None
     assert store.is_titled() is False
+
+
+def test_close_removes_a_session_that_was_never_answered(sessions_dir, session_id, sample_event):
+    from lucy.session.store import SessionStore
+
+    store = SessionStore(session_id).initialise()
+    # A question whose request failed: a message, but no answer and no usage.
+    store.append_transcript(sample_event)
+
+    store.close()
+
+    assert not store.path.exists()
+
+
+def test_close_keeps_an_answered_session_and_stamps_its_end(sessions_dir, session_id, sample_metadata):
+    from lucy.session.store import SessionStore
+
+    store = SessionStore(session_id).initialise()
+    sample_metadata.ended_at = None
+    store.update_metadata(sample_metadata)
+
+    store.close()
+
+    assert store.path.exists()
+    assert store.read_metadata().ended_at is not None

@@ -2,7 +2,7 @@ import pytest
 
 from lucy.cli import auth
 
-from .conftest import DummyAgent, DummyAuthError
+from .conftest import DummyAuthError, DummyOpenAI
 
 
 def test_get_api_key_delegates_to_keyring(monkeypatch):
@@ -27,14 +27,18 @@ def test_validate_api_key_returns_true_on_success(monkeypatch):
 
     assert auth.validate_api_key("sk-test", "openai", "gpt-test") is True
     assert logger_calls == ["API key validated for provider=openai"]
+    # A lookup of the model with the key, not a prompt: it spends no tokens.
+    [client] = DummyOpenAI.instances
+    assert client.api_key == "sk-test"
+    assert client.retrieved == ["gpt-test"]
 
 
 def test_validate_api_key_returns_false_on_authentication_error(monkeypatch):
-    class FailingAgent(DummyAgent):
-        def __call__(self, prompt):
+    class FailingClient(DummyOpenAI):
+        def retrieve(self, model_id):
             raise DummyAuthError()
 
-    monkeypatch.setattr(auth, "Agent", FailingAgent)
+    monkeypatch.setattr(auth, "OpenAI", FailingClient)
     warnings = []
     monkeypatch.setattr(auth.logger, "warning", lambda msg: warnings.append(msg))
 
@@ -43,11 +47,11 @@ def test_validate_api_key_returns_false_on_authentication_error(monkeypatch):
 
 
 def test_validate_api_key_reraises_unexpected_errors(monkeypatch):
-    class BrokenAgent(DummyAgent):
-        def __call__(self, prompt):
+    class BrokenClient(DummyOpenAI):
+        def retrieve(self, model_id):
             raise RuntimeError("boom")
 
-    monkeypatch.setattr(auth, "Agent", BrokenAgent)
+    monkeypatch.setattr(auth, "OpenAI", BrokenClient)
 
     with pytest.raises(RuntimeError, match="boom"):
         auth.validate_api_key("sk-test", "openai", "gpt-test")

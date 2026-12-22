@@ -5,7 +5,6 @@ from rich.prompt import Prompt
 
 from lucy.session.manager import SessionManager
 
-from lucy.config import MODEL
 from lucy.ui.theme import SUCCESS, ERROR, PRIMARY, DEFAULT
 from lucy.ui.constants import TICK, CROSS, SDOT, HDOT
 
@@ -40,12 +39,8 @@ class SessionUI:
 
         for idx, session in enumerate(sessions, start=1):
             s_time = session.metadata.started_at.astimezone().strftime(f"%H:%M {HDOT} %d %b %Y")
-            model_usage = session.metadata.usage.get(MODEL)
-
-            if not model_usage:
-                continue
-
-            usage_cost = model_usage.cost_usd
+            # Every model the session used, so a change of model keeps its cost.
+            usage_cost = sum(usage.cost_usd for usage in session.metadata.usage.values())
 
             self.console.print(
                 f"[bold]{idx:>2}.[/] "
@@ -61,5 +56,5 @@ class SessionUI:
             )
         else:
             self.console.print(
-                f"Found {sessions_list.total_count} saved session(s). Showing only {sessions_list.requested_count} latest ones.\n"
+                f"Found {sessions_list.total_count} saved session(s). Showing only the {sessions_list.requested_count} latest.\n"
             )

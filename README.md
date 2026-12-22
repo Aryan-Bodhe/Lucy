@@ -16,7 +16,7 @@ Lucy combines an LLM with local tools, live progress updates, and explicit user 
 - 📦 Modular Agent Skills architecture
 - ⚡ Live tool execution progress
 - 📝 Persistent command history
-- 🔑 Secure API key management (`lucy login`)
+- 🔑 API key login (`lucy login`): hidden input, checked with OpenAI before it's saved, stored in your OS keyring
 - 🖥️ Cross-platform support (Linux, macOS, Windows)
 
 ---
@@ -46,6 +46,11 @@ Authenticate with your OpenAI API key:
 ```bash
 lucy login
 ```
+
+Paste the key and press Enter. The paste stays hidden; Lucy confirms it with the
+key's last four characters (`Got sk-…a1b2`), checks it with OpenAI (a lookup of
+the model, which spends no tokens), and saves it to your OS keyring only once
+OpenAI accepts it. A rejected key asks you to paste again.
 
 You can create an API key here:
 

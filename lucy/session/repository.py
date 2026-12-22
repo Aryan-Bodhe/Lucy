@@ -29,7 +29,11 @@ class SessionRepository:
             if i >= self.ITERDIR_HARD_LIMIT:
                 break
             i += 1
-            sessions.append(self._get_session_summary(dir))
+            summary = self._get_session_summary(dir)
+            # One that was never answered (left by a crash, or saved before
+            # unanswered sessions were removed on exit) isn't listed or counted.
+            if summary.metadata.usage:
+                sessions.append(summary)
             
         sorted_sessions = sorted(
             sessions, 

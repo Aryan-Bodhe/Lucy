@@ -58,7 +58,7 @@ class _UI:
 
 
     def terminate(self, clear_terminal: bool = False):
-        self.responses.render_response(SIGNOFF_TEXT)
+        self.responses.render_signoff(SIGNOFF_TEXT)
         self.console.print()
         if clear_terminal:
             time.sleep(2)

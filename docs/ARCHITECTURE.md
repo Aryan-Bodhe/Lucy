@@ -66,6 +66,11 @@ Each `sessions/<uuid>/` contains:
 - `transcript.jsonl`: one serialized `TranscriptEvent` per line with timestamp,
   role (`user` or `agent`), and message. Initialization adds an agent event.
 
+A session that was never answered (its `usage` is empty: Lucy was opened and
+closed, or every request failed) is deleted when it closes instead of being
+kept, and listing leaves out any such session left behind (by a crash, or saved
+before this), so `total_count` counts answered sessions only.
+
 `SessionStore` handles file I/O. `SessionRepository` creates stores and lists
 summaries. `SessionManager` owns the active store, scopes IDs with ContextVars,
 and delegates reads/writes. Transcripts store user/agent text, not a serialized
@@ -77,14 +82,16 @@ holds non-secret user settings; today only `[tracing]` (`enabled`, `project`,
 `endpoint`). It is not created at import, only when a command saves settings.
 An invalid file is reported, never overwritten.
 
-The LangSmith key is the keyring entry `(APP_NAME, TRACING_PROVIDER)`. Unlike
+The LangSmith key is the keyring entry `(APP_NAME, TRACING_PROVIDER)`. Like
 OpenAI login, `lucy tracing on` stores a key only after LangSmith accepts it
 (`GET {endpoint}/sessions?limit=1`); a stored key is re-checked on each `on`.
 
 The agent reads the keyring entry for `(APP_NAME, MODEL_PROVIDER)`. The login UI
-checks the key prefix and writes the key directly; it does not call
-`cli.auth.validate_api_key`. Diagnostics may validate a stored key by issuing a
-model request. These paths should be tested with mocks.
+checks the key prefix, then calls `cli.auth.validate_api_key` and writes the key
+only if OpenAI accepts it. `validate_api_key` retrieves the model with the key
+(`client.models.retrieve`), which checks the key and the model's availability
+without spending tokens; `lucy doctor` uses it for stored keys. These paths
+should be tested with mocks.
 
 ## Known integration gaps to check when touching these areas
 

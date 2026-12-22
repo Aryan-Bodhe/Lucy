@@ -8,6 +8,7 @@ from rich.prompt import Confirm
 from lucy.ui.theme import *
 from lucy.ui.constants import *
 
+from lucy.cli.auth import validate_api_key
 from lucy.logger import get_logger
 
 from lucy.config import (
@@ -18,6 +19,15 @@ from lucy.config import (
 )
 
 logger = get_logger(__name__)
+
+
+def mask_api_key(api_key: str) -> str:
+    """The key as it may be shown: its prefix and, for a key long enough to
+    keep the rest hidden, its last 4 characters."""
+    if len(api_key) < 16:
+        return "sk-…"
+    return f"sk-…{api_key[-4:]}"
+
 
 class AuthUI:
     def __init__(self, console: Console):
@@ -54,6 +64,26 @@ class AuthUI:
             if not api_key.startswith("sk-"):
                 self.console.print(
                     f"[bold {ERROR}]{SDOT} That doesn't look like a valid OpenAI API key.[/bold {ERROR}]\n"
+                )
+                continue
+
+            # getpass hides the paste: say what arrived, without showing it.
+            self.console.print(f"{SDOT} Got {mask_api_key(api_key)}")
+
+            try:
+                with self.console.status("Checking the key with OpenAI..."):
+                    valid = validate_api_key(api_key, MODEL_PROVIDER, MODEL)
+            except Exception:
+                logger.exception("Could not check the API key")
+                self.console.print(
+                    f"[bold {ERROR}]{SDOT} Couldn't reach OpenAI to check the key.[/bold {ERROR}] "
+                    f"Check your connection, then run [bold {ACCENT}]lucy login[/bold {ACCENT}] again.\n"
+                )
+                return
+
+            if not valid:
+                self.console.print(
+                    f"[bold {ERROR}]{SDOT} OpenAI didn't accept that key.[/bold {ERROR}] Paste it again.\n"
                 )
                 continue
 

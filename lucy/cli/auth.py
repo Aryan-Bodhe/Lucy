@@ -1,7 +1,5 @@
 import keyring
-from strands import Agent
-from strands.models.openai import OpenAIModel
-from openai import AuthenticationError
+from openai import AuthenticationError, OpenAI
 
 from lucy.config import APP_NAME, MODEL, SUPPORTED_PROVIDERS
 from lucy.logger import get_logger
@@ -14,13 +12,11 @@ def get_api_key(provider: str):
 
 
 def validate_api_key(api_key: str, provider: str, model_id: str):
-    model = OpenAIModel(
-        model_id=model_id,
-        client_args={"api_key": api_key}
-    )
-    agent = Agent(model=model, callback_handler=None)
-    try: 
-        _ = agent("Say OK.")
+    # Looking the model up checks the key, and that it can use the model,
+    # without spending any tokens.
+    client = OpenAI(api_key=api_key, timeout=20.0, max_retries=1)
+    try:
+        client.models.retrieve(model_id)
         logger.info(f"API key validated for provider={provider}")
         return True
     except AuthenticationError:
